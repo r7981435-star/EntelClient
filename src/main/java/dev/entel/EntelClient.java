@@ -89,22 +89,49 @@ public class EntelClient implements ClientModInitializer {
  static void save(){try{Files.createDirectories(config.getParent());Properties p=new Properties();modules.forEach((n,v)->p.setProperty(n,v.toString()));try(var out=Files.newOutputStream(config)){p.store(out,"Entel Client");}}catch(Exception ignored){}}
  static class Menu extends Screen{
  final String[][] groups={{"Combat","AutoAttack","AutoTotem"},{"Movement","Sprint","AutoJump","SafeWalk","AutoSneak","NoJumpDelay","AutoSwim"},{"Render","Fullbright","Coordinates","SpeedHUD","DirectionHUD","HealthHUD"},{"Player","AutoRespawn","AutoUse","AntiAFK"},{"World","BaseFinder","Scaffold"}};
+ int category=0;
+ boolean mouseHeld=false;
+ static long vg=0;
+ static boolean failed=false;
+ final Map<String,Float> animation=new HashMap<>();
  Menu(){super(Component.literal("Entel Client"));}
- protected void init(){
- int cols=width>=620?5:width>=360?3:2;
- int w=Math.min(118,(width-20)/cols-6);
- for(int i=0;i<groups.length;i++){int x=(width-cols*(w+6))/2+(i%cols)*(w+6);int y=40+(i/cols)*150;
- for(int j=1;j<groups[i].length;j++){String n=groups[i][j];addRenderableWidget(Button.builder(label(n),b->{modules.put(n,!modules.get(n));b.setMessage(label(n));save();}).bounds(x+3,y+20+(j-1)*20,w-6,19).build());}}
- }
- Component label(String n){return Component.literal((modules.get(n)?"● ":"○ ")+n).withColor(modules.get(n)?0xC4A5FF:0xB0B0BE);}
+ static void rounded(long vg,float x,float y,float w,float h,float radius,int argb){
+ try(var color=org.lwjgl.nanovg.NVGColor.calloc()){
+ org.lwjgl.nanovg.NanoVG.nvgRGBA((byte)(argb>>16),(byte)(argb>>8),(byte)argb,(byte)(argb>>>24),color);
+ org.lwjgl.nanovg.NanoVG.nvgBeginPath(vg);
+ org.lwjgl.nanovg.NanoVG.nvgRoundedRect(vg,x,y,w,h,radius);
+ org.lwjgl.nanovg.NanoVG.nvgFillColor(vg,color);
+ org.lwjgl.nanovg.NanoVG.nvgFill(vg);
+ }}
  public void render(GuiGraphics g,int mx,int my,float delta){
- g.fill(0,0,width,height,0xE6101018);
- g.fill(width/2-100,5,width/2+100,31,0xFF29203F);
- g.fill(width/2-100,30,width/2+100,32,0xFF9966FF);
- g.drawCenteredString(font,"§lE N T E L  C L I E N T",width/2,12,0xFFC4A5FF);
- int cols=width>=620?5:width>=360?3:2;int w=Math.min(118,(width-20)/cols-6);
- for(int i=0;i<groups.length;i++){int x=(width-cols*(w+6))/2+(i%cols)*(w+6);int y=40+(i/cols)*150;g.fill(x,y,x+w,y+20+20*(groups[i].length-1)+4,0xFF20202D);g.fill(x,y,x+w,y+17,0xFF6845A5);g.drawCenteredString(font,groups[i][0],x+w/2,y+5,0xFFFFFFFF);}
- super.render(g,mx,my,delta);
+ int w=Math.min(500,width-16),h=Math.min(245,height-12),x=(width-w)/2,y=(height-h)/2;
+ int side=Math.min(110,w/3),right=x+side+12,rw=w-side-24;
+ int rh=Math.max(15,Math.min(27,(h-64)/6));
+ boolean down=GLFW.glfwGetMouseButton(Minecraft.getInstance().getWindow().handle(),GLFW.GLFW_MOUSE_BUTTON_LEFT)==GLFW.GLFW_PRESS;
+ boolean click=down&&!mouseHeld;mouseHeld=down;
+ for(int i=0;i<groups.length;i++)if(click&&mx>=x+8&&mx<x+side&&my>=y+45+i*27&&my<y+69+i*27)category=i;
+ for(int j=1;j<groups[category].length;j++){int yy=y+47+(j-1)*(rh+2);String n=groups[category][j];if(click&&mx>=right&&mx<right+rw&&my>=yy&&my<yy+rh){modules.put(n,!modules.get(n));save();}}
+ if(!failed)try{
+ if(vg==0)vg=org.lwjgl.nanovg.NanoVGGL3.nvgCreate(org.lwjgl.nanovg.NanoVGGL3.NVG_ANTIALIAS|org.lwjgl.nanovg.NanoVGGL3.NVG_STENCIL_STROKES);
+ if(vg==0)throw new IllegalStateException("NanoVG context");
+ float ratio=(float)Minecraft.getInstance().getWindow().getWidth()/width;
+ org.lwjgl.nanovg.NanoVG.nvgBeginFrame(vg,width,height,ratio);
+ rounded(vg,0,0,width,height,0,0xAA080811);
+ rounded(vg,x,y,w,h,12,0xFF14141F);
+ rounded(vg,x+4,y+4,side,h-8,10,0xFF202031);
+ rounded(vg,right,y+12,rw,24,7,0xFF38265B);
+ for(int i=0;i<groups.length;i++)rounded(vg,x+8,y+45+i*27,side-8,24,6,i==category?0xFF7046B8:0xFF29293A);
+ for(int j=1;j<groups[category].length;j++){String n=groups[category][j];int yy=y+47+(j-1)*(rh+2);boolean on=modules.get(n);float a=animation.getOrDefault(n,on?1f:0f);a+=( (on?1f:0f)-a)*0.18f;animation.put(n,a);
+ rounded(vg,right,yy,rw,rh,6,mx>=right&&mx<right+rw&&my>=yy&&my<yy+rh?0xFF343449:0xFF242434);
+ rounded(vg,right+rw-34,yy+rh/2f-6,26,12,6,on?0xFF9868EF:0xFF4B4B5C);
+ rounded(vg,right+rw-32+a*14,yy+rh/2f-4,8,8,4,0xFFF4EFFF);
+ }
+ org.lwjgl.nanovg.NanoVG.nvgEndFrame(vg);
+ }catch(Throwable e){failed=true;System.err.println("[Entel] NanoVG unavailable: "+e);}
+ if(failed){g.fill(x,y,x+w,y+h,0xFF14141F);for(int i=0;i<groups.length;i++)g.fill(x+8,y+45+i*27,x+side,y+69+i*27,i==category?0xFF7046B8:0xFF29293A);}
+ g.drawCenteredString(font,"ENTEL CLIENT",x+w/2,y+20,0xFFE0CCFF);
+ for(int i=0;i<groups.length;i++)g.drawString(font,groups[i][0],x+15,y+53+i*27,0xFFFFFFFF);
+ for(int j=1;j<groups[category].length;j++){String n=groups[category][j];int yy=y+47+(j-1)*(rh+2);g.drawString(font,n,right+8,yy+Math.max(2,(rh-8)/2),modules.get(n)?0xFFC4A5FF:0xFFE0E0E8);if(failed)g.drawString(font,modules.get(n)?"ON":"OFF",right+rw-28,yy+3,0xFFFFFFFF);}
  }
  public boolean isPauseScreen(){return false;}
  }
