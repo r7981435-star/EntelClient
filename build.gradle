@@ -1,4 +1,4 @@
-plugins { id 'fabric-loom' version '1.14-SNAPSHOT' }
+plugins { id 'org.jetbrains.kotlin.jvm' version '2.3.0'; id 'fabric-loom' version '1.14-SNAPSHOT' }
 version = providers.gradleProperty('clientVersion').getOrElse('0.1.2')
 group = 'dev.entel'
 repositories { mavenCentral(); maven { url = 'https://maven.fabricmc.net/' } }
@@ -15,3 +15,5 @@ dependencies {
         include "org.lwjgl:lwjgl-nanovg:3.3.3:${platform}"
     }
 }
+
+kotlin { jvmToolchain(21) }
