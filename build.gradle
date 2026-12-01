@@ -6,3 +6,12 @@ dependencies { minecraft 'com.mojang:minecraft:1.21.11'; mappings loom.officialM
 java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
 
 processResources { inputs.property 'version', project.version; filesMatching('fabric.mod.json') { expand(version: project.version) } }
+
+dependencies {
+    implementation 'org.lwjgl:lwjgl-nanovg:3.3.3'
+    include 'org.lwjgl:lwjgl-nanovg:3.3.3'
+    ['natives-windows','natives-windows-arm64','natives-linux','natives-linux-arm64','natives-macos','natives-macos-arm64'].each { platform ->
+        runtimeOnly "org.lwjgl:lwjgl-nanovg:3.3.3:${platform}"
+        include "org.lwjgl:lwjgl-nanovg:3.3.3:${platform}"
+    }
+}
