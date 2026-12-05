@@ -28,19 +28,36 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
 import java.util.Locale
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.entity.EquipmentSlot
+import net.minecraft.core.component.DataComponents
+import net.minecraft.world.inventory.ChestMenu
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
+import kotlin.math.*
 
 class EntelClient : ClientModInitializer {
     private val groups = linkedMapOf(
-        "Combat" to listOf("AutoAttack", "AutoTotem"),
-        "Movement" to listOf("Sprint", "AutoJump", "SafeWalk", "AutoSneak", "NoJumpDelay", "AutoSwim"),
-        "Render" to listOf("Fullbright", "Coordinates", "SpeedHUD", "DirectionHUD", "HealthHUD"),
-        "Player" to listOf("AutoRespawn", "AutoUse", "AntiAFK"),
-        "World" to listOf("BaseFinder", "Scaffold")
+        "Combat" to listOf("AutoAttack", "AutoTotem", "KillAura", "AimAssist", "TriggerBot", "AutoClicker", "AutoArmor", "AutoGapple", "Criticals"),
+        "Movement" to listOf("Sprint", "AutoJump", "SafeWalk", "AutoSneak", "NoJumpDelay", "AutoSwim", "Flight", "Speed", "Spider", "Jesus", "NoFall", "Step", "HighJump", "AutoWalk", "BunnyHop", "FastFall", "Parkour", "AntiKnockback"),
+        "Render" to listOf("Fullbright", "Coordinates", "SpeedHUD", "DirectionHUD", "HealthHUD", "PlayerESP", "MobESP", "Zoom", "Radar", "HackList", "DurabilityHUD"),
+        "Player" to listOf("AutoRespawn", "AutoUse", "AntiAFK", "AutoEat", "ChestStealer", "AutoTool", "AutoFish", "AutoDrop"),
+        "World" to listOf("BaseFinder", "Scaffold", "FastPlace", "FastBreak", "AutoMine", "Nuker", "Tower")
     )
     private val modules = groups.values.flatten().associateWith { false }.toMutableMap()
     private val config = Path.of("config", "entel.properties")
     private val reported = hashSetOf<String>()
     private var ticks = 0
+    private var oldFov: Int? = null
+    private var oldFlight: Boolean? = null
+    private var forcedWalk = false
+    private var eatingSlot: Int? = null
+    private var lastHealth = 20f
+    private var lastPlayer: Player? = null
+    private val glowing = mutableMapOf<Entity, Boolean>()
+    private var fishCastTick = 0
+    private var actionTick = 0
     private var vg = 0L
     private var failed = false
     private lateinit var guiKey: KeyMapping
@@ -71,6 +88,7 @@ class EntelClient : ClientModInitializer {
         val p = c.player ?: return
         val level = c.level ?: return
         val gm = c.gameMode
+        extraTick(c)
         if (enabled("Sprint") && c.options.keyUp.isDown() && !p.isShiftKeyDown()) p.setSprinting(true)
         if (enabled("AutoRespawn") && p.isDeadOrDying()) p.respawn()
         if (enabled("Fullbright")) p.addEffect(MobEffectInstance(MobEffects.NIGHT_VISION, 300, 0, false, false, false))
@@ -103,6 +121,7 @@ class EntelClient : ClientModInitializer {
         if (enabled("SpeedHUD")) hud.add(String.format(Locale.ROOT, "%.1f b/s", p.deltaMovement.horizontalDistance() * 20))
         if (enabled("DirectionHUD")) hud.add(p.direction.getName())
         if (enabled("HealthHUD")) hud.add("HP " + p.health.toInt())
+        if (extraHud.isNotEmpty()) hud.add(extraHud)
         if (hud.isNotEmpty()) p.displayClientMessage(Component.literal(hud.joinToString(" | ")), true)
         if (enabled("BaseFinder")) {
             val center = p.blockPosition()
@@ -120,6 +139,169 @@ class EntelClient : ClientModInitializer {
             }
         }
     }
+
+    private fun extraTick(c: Minecraft) {
+        val p = c.player ?: return
+        val level = c.level ?: return
+        val gm = c.gameMode ?: return
+        actionTick++
+        if (lastPlayer !== p) {
+            lastPlayer = p
+            oldFlight = null
+            eatingSlot = null
+            lastHealth = p.health
+            glowing.clear()
+        }
+        val active = c.screen == null
+        val move = c.options.keyUp.isDown() || c.options.keyDown.isDown() || c.options.keyLeft.isDown() || c.options.keyRight.isDown()
+        val velocity = p.deltaMovement
+        if (enabled("Flight")) {
+            if (oldFlight == null) oldFlight = p.abilities.flying
+            p.abilities.flying = true
+        } else if (oldFlight != null) {
+            p.abilities.flying = oldFlight == true && p.abilities.mayfly
+            oldFlight = null
+        }
+        if (enabled("Zoom")) {
+            if (oldFov == null) oldFov = c.options.fov().get()
+            c.options.fov().set(30)
+        } else oldFov?.let { c.options.fov().set(it); oldFov = null }
+        if (active && enabled("AutoWalk")) {
+            c.options.keyUp.setDown(true)
+            forcedWalk = true
+        } else if (forcedWalk) {
+            c.options.keyUp.setDown(false)
+            forcedWalk = false
+        }
+        if (active && enabled("Speed") && move && p.onGround() && !p.isShiftKeyDown()) {
+            val speed = velocity.horizontalDistance()
+            if (speed > 0.01 && speed < 0.38) {
+                val mult = minOf(1.4, 0.38 / speed)
+                p.setDeltaMovement(velocity.x * mult, velocity.y, velocity.z * mult)
+            }
+        }
+        if (active && enabled("Spider") && p.horizontalCollision && move) p.setDeltaMovement(velocity.x, 0.2, velocity.z)
+        if (active && enabled("Jesus") && p.isInWater() && !c.options.keyShift.isDown()) p.setDeltaMovement(velocity.x, 0.12, velocity.z)
+        if (active && enabled("Step") && p.horizontalCollision && p.onGround() && move) p.jumpFromGround()
+        if (active && enabled("HighJump") && p.onGround() && c.options.keyJump.isDown()) p.setDeltaMovement(velocity.x, 0.72, velocity.z)
+        if (active && enabled("BunnyHop") && p.onGround() && move) p.jumpFromGround()
+        if (active && enabled("FastFall") && !p.onGround() && velocity.y < -0.1 && !p.isInWater() && !p.abilities.flying) p.setDeltaMovement(velocity.x, maxOf(-1.5, velocity.y - 0.25), velocity.z)
+        if (active && enabled("Parkour") && p.onGround() && move && level.isEmptyBlock(BlockPos.containing(p.x + velocity.x * 3, p.y - 0.5, p.z + velocity.z * 3))) p.jumpFromGround()
+        if (enabled("AntiKnockback") && p.health < lastHealth) p.setDeltaMovement(velocity.x * 0.15, velocity.y * 0.15, velocity.z * 0.15)
+        lastHealth = p.health
+        if (enabled("NoFall") && p.fallDistance > 2.5 && !p.abilities.flying) {
+            p.connection.send(ServerboundMovePlayerPacket.StatusOnly(true, p.horizontalCollision))
+            p.resetFallDistance()
+        }
+        val needsEntities = listOf("KillAura", "AimAssist", "PlayerESP", "MobESP", "Radar").any { enabled(it) }
+        val nearby = if (needsEntities) level.getEntitiesOfClass(LivingEntity::class.java, p.boundingBox.inflate(24.0)) { it !== p && it.isAlive } else emptyList()
+        val target = if (enabled("KillAura") || enabled("AimAssist")) nearby.filter { p.distanceTo(it) <= 3.8f && p.hasLineOfSight(it) }.minByOrNull { p.distanceTo(it) } else null
+        if (active && target != null) {
+            val dx = target.x - p.x
+            val dy = target.eyeY - p.eyeY
+            val dz = target.z - p.z
+            val yaw = Math.toDegrees(atan2(dz, dx)).toFloat() - 90f
+            val pitch = -Math.toDegrees(atan2(dy, hypot(dx, dz))).toFloat()
+            val amount = if (enabled("KillAura")) 1f else 0.22f
+            val diff = ((yaw - p.yRot + 540f) % 360f) - 180f
+            p.yRot += diff * amount
+            p.xRot = (p.xRot + (pitch - p.xRot) * amount).coerceIn(-90f, 90f)
+        }
+        val attackTarget = if (enabled("KillAura")) target else c.crosshairPickEntity
+        val attacking = enabled("KillAura") || enabled("TriggerBot") || (enabled("AutoClicker") && c.options.keyAttack.isDown()) || (enabled("Criticals") && c.options.keyAttack.isDown())
+        if (active && attacking && attackTarget != null && p.getAttackStrengthScale(0f) >= 1f) {
+            if (enabled("Criticals") && p.onGround()) {
+                p.connection.send(ServerboundMovePlayerPacket.Pos(p.x, p.y + 0.0625, p.z, false, p.horizontalCollision))
+                p.connection.send(ServerboundMovePlayerPacket.Pos(p.x, p.y, p.z, false, p.horizontalCollision))
+            }
+            gm.attack(p, attackTarget)
+            p.swing(InteractionHand.MAIN_HAND)
+        }
+        val desiredGlow = nearby.filter { if (it is Player) enabled("PlayerESP") else enabled("MobESP") }.toSet()
+        glowing.keys.toList().filter { it !in desiredGlow }.forEach { it.setGlowingTag(glowing.remove(it) == true) }
+        desiredGlow.forEach { e -> if (!glowing.containsKey(e)) glowing[e] = e.isCurrentlyGlowing; e.setGlowingTag(true) }
+        if (active && enabled("AutoTool") && c.options.keyAttack.isDown() && c.hitResult is BlockHitResult) {
+            val hit = c.hitResult as BlockHitResult
+            val state = level.getBlockState(hit.blockPos)
+            val best = (0 until 9).maxByOrNull { p.inventory.getItem(it).getDestroySpeed(state) }
+            if (best != null && p.inventory.getItem(best).getDestroySpeed(state) > p.mainHandItem.getDestroySpeed(state)) p.inventory.setSelectedSlot(best)
+        }
+        if (active && actionTick % 5 == 0 && enabled("AutoArmor") && p.containerMenu === p.inventoryMenu) {
+            for (i in 0 until 36) {
+                val item = p.inventory.getItem(i)
+                val equip = item.get(DataComponents.EQUIPPABLE) ?: continue
+                val slot = equip.slot()
+                if (slot !in listOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) continue
+                if (!p.getItemBySlot(slot).isEmpty) continue
+                gm.handleInventoryMouseClick(p.inventoryMenu.containerId, if (i < 9) i + 36 else i, 0, ClickType.QUICK_MOVE, p)
+                break
+            }
+        }
+        if (active && !p.isUsingItem) {
+            eatingSlot?.let { p.inventory.setSelectedSlot(it); eatingSlot = null }
+            val gapple = enabled("AutoGapple") && p.health <= 10f
+            val hungry = enabled("AutoEat") && p.foodData.foodLevel <= 16
+            if (gapple || hungry) {
+                val food = (0 until 9).firstOrNull {
+                    val stack = p.inventory.getItem(it)
+                    if (gapple) stack.`is`(Items.GOLDEN_APPLE) || stack.`is`(Items.ENCHANTED_GOLDEN_APPLE)
+                    else stack.has(DataComponents.FOOD) && !stack.`is`(Items.ROTTEN_FLESH) && !stack.`is`(Items.POISONOUS_POTATO) && !stack.`is`(Items.SPIDER_EYE)
+                }
+                if (food != null && actionTick % 5 == 0) {
+                    eatingSlot = p.inventory.getSelectedSlot()
+                    p.inventory.setSelectedSlot(food)
+                    gm.useItem(p, InteractionHand.MAIN_HAND)
+                }
+            }
+        }
+        if (enabled("ChestStealer") && actionTick % 3 == 0) {
+            val chest = p.containerMenu as? ChestMenu
+            if (chest != null) {
+                val index = (0 until chest.rowCount * 9).firstOrNull { chest.getSlot(it).hasItem() }
+                if (index != null) gm.handleInventoryMouseClick(chest.containerId, index, 0, ClickType.QUICK_MOVE, p)
+            }
+        }
+        if (active && enabled("AutoDrop") && actionTick % 20 == 0 && p.mainHandItem.`is`(Items.COBBLESTONE)) p.drop(true)
+        if (active && enabled("AutoFish") && p.mainHandItem.`is`(Items.FISHING_ROD)) {
+            val hook = p.fishing
+            if (hook == null && actionTick - fishCastTick > 20) {
+                gm.useItem(p, InteractionHand.MAIN_HAND)
+                fishCastTick = actionTick
+            } else if (hook != null && hook.deltaMovement.y < -0.07 && hook.isInWater() && actionTick - fishCastTick > 20) {
+                gm.useItem(p, InteractionHand.MAIN_HAND)
+                fishCastTick = actionTick
+            }
+        }
+        if (active && enabled("FastPlace") && c.options.keyUse.isDown() && c.hitResult is BlockHitResult && p.mainHandItem.item is BlockItem) {
+            gm.useItemOn(p, InteractionHand.MAIN_HAND, c.hitResult as BlockHitResult)
+        }
+        if (active && (enabled("AutoMine") || (enabled("FastBreak") && c.options.keyAttack.isDown())) && c.hitResult is BlockHitResult) {
+            val hit = c.hitResult as BlockHitResult
+            if (gm.continueDestroyBlock(hit.blockPos, hit.direction)) p.swing(InteractionHand.MAIN_HAND)
+        }
+        if (active && enabled("Nuker") && actionTick % 3 == 0) {
+            val center = p.blockPosition()
+            val targetBlock = BlockPos.betweenClosed(center.offset(-2, 0, -2), center.offset(2, 2, 2))
+                .filter { !level.isEmptyBlock(it) && level.getBlockState(it).getDestroySpeed(level, it) >= 0 && it != center }
+                .map { it.immutable() }.minByOrNull { it.distSqr(center) }
+            if (targetBlock != null) { gm.continueDestroyBlock(targetBlock, Direction.UP); p.swing(InteractionHand.MAIN_HAND) }
+        }
+        if (active && enabled("Tower") && c.options.keyJump.isDown() && p.mainHandItem.item is BlockItem) {
+            if (p.onGround()) p.jumpFromGround()
+            val under = BlockPos.containing(p.x, p.y - 0.5, p.z)
+            if (level.isEmptyBlock(under) && !level.isEmptyBlock(under.below())) {
+                val support = under.below()
+                gm.useItemOn(p, InteractionHand.MAIN_HAND, BlockHitResult(Vec3.atCenterOf(support).add(0.0, 0.5, 0.0), Direction.UP, support, false))
+            }
+        }
+        val overlay = mutableListOf<String>()
+        if (enabled("Radar")) overlay.add("Players: " + nearby.filterIsInstance<Player>().sortedBy { p.distanceTo(it) }.take(3).joinToString(", ") { it.name.string + " " + p.distanceTo(it).toInt() + "m" })
+        if (enabled("HackList")) overlay.add(modules.filterValues { it }.keys.joinToString(", "))
+        if (enabled("DurabilityHUD") && p.mainHandItem.isDamageableItem) overlay.add("Durability " + (p.mainHandItem.maxDamage - p.mainHandItem.damageValue))
+        extraHud = overlay.joinToString(" | ")
+    }
+
+    private var extraHud = ""
 
     private fun scaffold(c: Minecraft) {
         val p = c.player ?: return
@@ -159,6 +341,7 @@ class EntelClient : ClientModInitializer {
 
     private inner class Menu : Screen(Component.literal("Entel Client")) {
         private var category = 0
+        private var page = 0
         private var mouseHeld = false
         private val animation = hashMapOf<String, Float>()
         override fun isPauseScreen() = false
@@ -172,16 +355,22 @@ class EntelClient : ClientModInitializer {
             val side = minOf(110, w / 3)
             val right = x + side + 12
             val rw = w - side - 24
-            val rh = ((h - 64) / 6).coerceIn(12, 27)
+            val rh = ((h - 85) / 6).coerceIn(12, 27)
             val ch = ((h - 48) / names.size).coerceIn(12, 27)
             val window = Minecraft.getInstance().window
             val down = GLFW.glfwGetMouseButton(window.handle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS
             val click = down && !mouseHeld
             mouseHeld = down
             names.indices.forEach { i ->
-                if (click && mx in (x + 8) until (x + side) && my in (y + 45 + i * ch) until (y + 45 + (i + 1) * ch - 2)) category = i
+                if (click && mx in (x + 8) until (x + side) && my in (y + 45 + i * ch) until (y + 45 + (i + 1) * ch - 2)) { if (category != i) page = 0; category = i }
             }
-            val selected = groups.getValue(names[category])
+            val all = groups.getValue(names[category])
+            val pages = (all.size + 5) / 6
+            if (click && my in (y + h - 23) until (y + h - 5)) {
+                if (mx in right until right + 40) page = (page - 1).coerceAtLeast(0)
+                if (mx in (right + rw - 40) until (right + rw)) page = (page + 1).coerceAtMost(pages - 1)
+            }
+            val selected = all.drop(page * 6).take(6)
             selected.forEachIndexed { j, n ->
                 val yy = y + 47 + j * (rh + 2)
                 if (click && mx in right until right + rw && my in yy until yy + rh) {
@@ -221,6 +410,9 @@ class EntelClient : ClientModInitializer {
                     g.fill(x + 8, y + 45 + i * ch, x + side, y + 45 + (i + 1) * ch - 2, (if (i == category) 0xFF7046B8 else 0xFF29293A).toInt())
                 }
             }
+            g.drawString(font, "< Prev", right, y + h - 18, -1)
+            g.drawString(font, "Next >", right + rw - 34, y + h - 18, -1)
+            g.drawCenteredString(font, "${page + 1}/$pages", right + rw / 2, y + h - 18, -1)
             g.drawCenteredString(font, "ENTEL CLIENT", x + w / 2, y + 20, 0xFFE0CCFF.toInt())
             names.forEachIndexed { i, n -> g.drawString(font, n, x + 15, y + 45 + i * ch + (ch - 8) / 2, -1) }
             selected.forEachIndexed { j, n ->
