@@ -1,15 +1,15 @@
 # ENTEL CLIENT
 
-**Minecraft Java Edition 1.21.11 • Fabric • Java 21**
+**Minecraft Java Edition 1.21.11 • Fabric • Kotlin 2.3.0 • Java 21**
 
-Entel Client is a custom client-side cheat and utility mod featuring a categorized purple ClickGUI, configurable GUI keybind and persistent module settings.
+Entel Client is a custom client-side cheat and utility mod featuring a categorized purple NanoVG ClickGUI, configurable GUI keybind and persistent module settings.
 
 ## Download and installation
 
 1. Go to the [Releases page](https://github.com/r7981435-star/EntelClient/releases).
 2. Download the latest Entel Client mod JAR from the release assets.
-3. Install Fabric Loader and Fabric API for Minecraft 1.21.11.
-4. Place the Entel Client and Fabric API JARs in your Minecraft `mods` folder.
+3. Install Fabric Loader, Fabric API and [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin) (1.13.8+kotlin.2.3.0 or newer) for Minecraft 1.21.11.
+4. Place the Entel Client, Fabric API and Fabric Language Kotlin JARs in your Minecraft `mods` folder.
 5. Launch Minecraft using the Fabric profile.
 6. Press **Right Shift** to open the ClickGUI.
 
