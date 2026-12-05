@@ -15,15 +15,19 @@ Entel Client is a custom client-side cheat and utility mod featuring a categoriz
 
 You can change the GUI keybind in **Options → Controls → Key Binds**.
 
-## Modules (18)
+## Modules (53)
 
 | Category | Modules |
 | --- | --- |
-| Combat | AutoAttack, AutoTotem |
-| Movement | Sprint, AutoJump, SafeWalk, AutoSneak, NoJumpDelay, AutoSwim |
-| Render | Fullbright, Coordinates, SpeedHUD, DirectionHUD, HealthHUD |
-| Player | AutoRespawn, AutoUse, AntiAFK |
-| World | BaseFinder, Scaffold |
+| Combat | AutoAttack, AutoTotem, KillAura, AimAssist, TriggerBot, AutoClicker, AutoArmor, AutoGapple, Criticals |
+| Movement | Sprint, AutoJump, SafeWalk, AutoSneak, NoJumpDelay, AutoSwim, Flight, Speed, Spider, Jesus, NoFall, Step, HighJump, AutoWalk, BunnyHop, FastFall, Parkour, AntiKnockback |
+| Render | Fullbright, Coordinates, SpeedHUD, DirectionHUD, HealthHUD, PlayerESP, MobESP, Zoom, Radar, HackList, DurabilityHUD |
+| Player | AutoRespawn, AutoUse, AntiAFK, AutoEat, ChestStealer, AutoTool, AutoFish, AutoDrop |
+| World | BaseFinder, Scaffold, FastPlace, FastBreak, AutoMine, Nuker, Tower |
+
+Use the category sidebar and Previous/Next controls to navigate the NanoVG menu.
+
+These are original, early implementations, not full Wurst equivalents. AutoArmor fills empty armor slots, AutoDrop drops held cobblestone, Radar lists nearby players, and ESP uses client-side glowing outlines. Server-authoritative actions may be rejected.
 
 ### Highlights
 
