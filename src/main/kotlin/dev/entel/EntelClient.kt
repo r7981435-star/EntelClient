@@ -1,4 +1,4 @@
-package dev.entel
+package dev.entel.v013
 
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
@@ -46,7 +46,7 @@ class EntelClient : ClientModInitializer {
         "World" to listOf("BaseFinder", "Scaffold", "FastPlace", "FastBreak", "AutoMine", "Nuker", "Tower")
     )
     private val modules = groups.values.flatten().associateWith { false }.toMutableMap()
-    private val config = Path.of("config", "entel.properties")
+    private val config = Path.of("config", "entel-v013.properties")
     private val reported = hashSetOf<String>()
     private var ticks = 0
     private var oldFov: Int? = null
@@ -64,8 +64,8 @@ class EntelClient : ClientModInitializer {
     private fun enabled(name: String) = modules[name] == true
 
     override fun onInitializeClient() {
-        guiKey = KeyBindingHelper.registerKeyBinding(KeyMapping("key.entelclient.gui", GLFW.GLFW_KEY_RIGHT_SHIFT,
-            KeyMapping.Category.register(Identifier.fromNamespaceAndPath("entelclient", "controls"))))
+        guiKey = KeyBindingHelper.registerKeyBinding(KeyMapping("key.entelclient_v013.gui", GLFW.GLFW_KEY_INSERT,
+            KeyMapping.Category.register(Identifier.fromNamespaceAndPath("entelclient_v013", "controls"))))
         runCatching {
             val props = Properties()
             if (Files.exists(config)) Files.newInputStream(config).use { props.load(it) }
