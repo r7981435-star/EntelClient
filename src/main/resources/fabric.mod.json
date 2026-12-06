@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "id": "entelclient",
+  "id": "entelclient_v013",
   "version": "${version}",
-  "name": "Entel Client",
+  "name": "Entel Client 0.1.3",
   "environment": "client",
   "entrypoints": {
     "client": [
-      "dev.entel.EntelClient"
+      "dev.entel.v013.EntelClient"
     ]
   },
   "depends": {
